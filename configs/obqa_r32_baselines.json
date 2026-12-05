@@ -1,0 +1,87 @@
+{
+  "experiment": "obqa-r32-baselines-seed0",
+  "tasks": [
+    "openbookqa"
+  ],
+  "methods": [
+    "lora",
+    "dora",
+    "polar"
+  ],
+  "ranks": [
+    32
+  ],
+  "seeds": [
+    0
+  ],
+  "alpha_by_rank": {
+    "32": 32
+  },
+  "runtime": {
+    "gpu": "H100!",
+    "max_parallel": 1,
+    "secret_name": "norm-direct-credentials",
+    "results_volume": "norm-direct-results",
+    "cache_volume": "norm-direct-hf-cache",
+    "expected_wandb_username": "your-wandb-username",
+    "timeout_seconds": 82800
+  },
+  "training": {
+    "model_id": "meta-llama/Llama-2-7b-hf",
+    "model_revision": "01c7f73d771dfac7d292323805ebc428287df4f9",
+    "upstream_commit": "7c9eeabe54cf94e2051632829019c86c4198b3df",
+    "subset_seed": 0,
+    "seed": 0,
+    "epochs": 5,
+    "microbatch": 6,
+    "gradient_accumulation": 21,
+    "max_length": 512,
+    "eval_batch": 2,
+    "rank": 32,
+    "alpha": 32,
+    "dropout": 0.05,
+    "targets": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "up_proj",
+      "down_proj"
+    ],
+    "learning_rates": {
+      "lora": 0.0004,
+      "polar": 0.004,
+      "dora": 0.0004,
+      "fixed_f": 0.0004
+    },
+    "optimizer": "adamw_torch",
+    "scheduler": "cosine",
+    "lr_warmup_ratio": 0.03,
+    "weight_decay": 0.0,
+    "max_grad_norm": 1.0,
+    "polar_landing_lambda": 0.005,
+    "task_only_updates": 3,
+    "probe_learning_rates": [
+      0.0001,
+      0.0002,
+      0.0004,
+      0.0008,
+      0.0016
+    ],
+    "spectral_lambda": 0.01,
+    "pi_initial": 15,
+    "pi_next": 1,
+    "min_frobenius": 1e-06,
+    "projection_tolerance": 2e-05,
+    "norm_every": 10,
+    "wandb_project": "norm-direct",
+    "wandb_entity": "your-wandb-entity",
+    "torch_build": "2.6.0+cu124",
+    "wandb_run_group": "obqa-r32",
+    "wandb_job_type": "benchmark",
+    "source_platform": "modal",
+    "protocol": "polar-table2"
+  },
+  "dataset_revisions": {
+    "openbookqa": "388097ea7776314e93a529163e0fea805b8a6454"
+  }
+}

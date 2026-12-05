@@ -1,0 +1,91 @@
+{
+  "config": {
+    "model_id": "Qwen/Qwen2.5-1.5B",
+    "model_revision": "8faed761d45a263340a0528343f099c05c9a4323",
+    "dataset_revision": "210d026faf9955653af8916fad021475a3f00453",
+    "upstream_commit": "7c9eeabe54cf94e2051632829019c86c4198b3df",
+    "subset_seed": 42,
+    "seed": 0,
+    "epochs": 2,
+    "microbatch": 2,
+    "gradient_accumulation": 16,
+    "max_length": 512,
+    "eval_batch": 4,
+    "rank": 8,
+    "alpha": 32,
+    "dropout": 0.05,
+    "targets": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "up_proj",
+      "down_proj"
+    ],
+    "learning_rates": {
+      "lora": 0.0004,
+      "polar": 0.004,
+      "dora": 0.0004,
+      "fixed_f": 0.0004
+    },
+    "optimizer": "adamw_torch",
+    "scheduler": "cosine",
+    "lr_warmup_ratio": 0.03,
+    "weight_decay": 0.0,
+    "max_grad_norm": 1.0,
+    "polar_landing_lambda": 0.005,
+    "task_only_updates": 3,
+    "probe_learning_rates": [
+      0.0001,
+      0.0002,
+      0.0004,
+      0.0008,
+      0.0016
+    ],
+    "spectral_lambda": 0.01,
+    "pi_initial": 15,
+    "pi_next": 1,
+    "min_frobenius": 1e-06,
+    "projection_tolerance": 2e-05,
+    "norm_every": 10,
+    "wandb_project": "norm-direct",
+    "wandb_entity": "your-wandb-entity",
+    "torch_build": "2.7.1+cu128",
+    "wandb_run_group": "qwen-arc-r8",
+    "wandb_job_type": "benchmark",
+    "source_platform": "modal"
+  },
+  "sources": {
+    "experiments/train_eval.py": "c0de1d1fc0a3fce4897c247b9d09000368674e2c55cf1d1378a2558afddeaaf4",
+    "experiments/adapter_norms.py": "2db1dd2235465026be080e7f47a690fe84ab4b9b8959a62e016780f817b4d13d",
+    "experiments/projection.py": "9630ad0f4fba8226325570cd6e38b00d88f29773fa693617967c4cfb34fac4f8",
+    "experiments/probes.py": "53b5694047153cb27d0968b8be2a37dd66a300e75e6d786ab6ea39df69603b2e",
+    "experiments/experiment_plan.py": "305a8f47b556314e9ce2092a077c8566f3b954ad2eb67873d030ac45f8c8d52b",
+    "experiments/modal_runner.py": "f1803c7e0a9a0e5dea8cf33439f1bc55c1de8928297070bdbbd90d2388842875",
+    "norm_direct/layer.py": "bc57821990aac8a44897c4e646c1f3e78b9327e094e3396577565fabd7232439",
+    "norm_direct/frobenius.py": "54c428a95168aafe1c159518f43563a3365e6cd250d214cb0dbbc9d78c83a9d7",
+    "norm_direct/spectral.py": "fe84e7b983142d90ae538deb6147aaf830d09084823207120a1267a38b54608a",
+    "norm_direct/controller.py": "aba19e33353903cca73c4a61692852ab4d0818bb9b6c5aa56530c1dab197511b"
+  },
+  "original_notebook_sha256": "4480d25ce6819b9f38c0e499c3e76714584a7ef89f82d508f7b3bdabaf2f9d05",
+  "original_source_text_sha256": {
+    "colab_arc_full.py": "6a48c13a52877cdedef81dd52f78e66cff320bc577fc08b44e2c400329d0048e",
+    "colab_normalized_lora.py": "7f408a96eab23a838e9229c0c8246ff28e6e857da4847a1887c74d2b20c3df43",
+    "colab_norms.py": "ce7763d83f2efe090db5cb5beb20911fb6b27c5388e2b35b49d466fad2baceac",
+    "colab_projection.py": "bce79eba2647c5b9286415b5db4ea7af8814bfee600e22c68192709e541a4620"
+  },
+  "integration_changes": [
+    "W&B group/job_type overrides",
+    "W&B Forge URL path validation",
+    "Log final test metrics in W&B history and Summary",
+    "Use adapter method as W&B Job Type on Modal",
+    "Log total loss for task-only baselines; display Modal runs with rank and ARC group",
+    "Include spectral lambda in Modal Norm Direct display names",
+    "Add per-factor Norm Direct spectral targets with exact SVD audits",
+    "Support Llama 2 tokenizer padding, explicit delta-w1, and Llama 2 run labels",
+    "Add opt-in Table 2 training protocol",
+    "Use upstream SIQA and OBQA task definitions with pinned datasets and labeled final splits",
+    "Load the upstream BoolQ task and report its labeled validation accuracy",
+    "Rename pipeline modules and update references",
+    "Separate PyTorch method from experiment and Modal code"
+  ]
+}
