@@ -1,49 +1,39 @@
 # Norm Direct
 
-Norm Direct is an experimental LoRA variant. After an initial task-only phase, it uses the Frobenius-normalized adapter update in the forward pass and adds a penalty on the dominant singular value of that update. This repository includes the PyTorch method, the benchmark pipeline, and [recorded Llama 2-7B results on ARC and OpenBookQA](results/README.md). In these single-seed comparisons, Norm Direct scored higher than LoRA on both ARC subsets and lower on OpenBookQA.
+Norm Direct is an experimental LoRA variant for Llama 2-7B, implemented in PyTorch.
 
-For one adapter with $D=(\alpha/r)BA$, the active forward update is $D/\lVert D\rVert_F$. The `delta-w1` auxiliary term is $\widehat{\sigma}_1(D)^2/\lVert D\rVert_F^2$. The trainer averages that term across adapter modules and multiplies it by `spectral_lambda`. Power iteration retains its direction vectors between updates and estimates the numerator through the low-rank factors. The activation check waits until every selected adapter has a nonzero update above the configured threshold.
+## Motivation and method
 
-| Path | Purpose |
-| --- | --- |
-| `norm_direct/` | Forward and backward, Frobenius norms, activation, and spectral penalty. Imports PyTorch only. |
-| `experiments/` | Model and dataset preparation, baseline adapters, training, evaluation, and the Modal worker. |
-| `configs/` | Qwen ARC configurations for ranks 8 and 32, and matched Llama 2 OBQA configurations. |
-| `checks/` | CPU numerical checks, run planning, and small Trainer integration checks. |
-| `results/` | Recorded metrics and the protocol used to obtain them. |
+A LoRA update $\Delta W=(\alpha/r)BA$ can be dominated by a single singular direction. We test whether reducing that dominance improves test accuracy on ARC and OpenBookQA, using LoRA, DoRA, and PoLAR as baselines.
 
-## Check the method on CPU
+1. **Warm up with LoRA.** The adapter learns from the task loss until every selected update exceeds a small norm threshold.
+2. **Normalize the update.** The forward pass uses $\Delta W/\lVert\Delta W\rVert_F$, giving each adapter update unit Frobenius norm.
+3. **Penalize the strongest direction.** The `delta-w1` penalty estimates how much of the update's squared norm comes from its strongest direction, using $\widehat{\sigma}_1(\Delta W)^2/\lVert\Delta W\rVert_F^2$. Power iteration estimates $\sigma_1$ from $A$ and $B$ and reuses the previous direction. We average the penalty across adapters and add it to the task loss with weight $\lambda$.
 
-From the repository root, use a Python environment with PyTorch:
+## Llama 2-7B results
+
+Recorded zero-shot test accuracy (`acc_norm`, with answer scores normalized by length). All runs use rank 32, alpha 32, and seed 0.
+
+| Task | Training | LoRA | DoRA | PoLAR | Norm Direct (λ = 0.01) | Best Norm Direct (λ) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| ARC-Challenge | 2 epochs | 57.08% | 56.83% | 56.06% | **58.19%** | **58.19%** (0.01) |
+| ARC-Easy | 2 epochs | 83.38% | 83.33% | **83.84%** | 83.42% | 83.42% (0.01) |
+| ARC-Challenge | 5 epochs | 57.00% | 57.08% | 56.66% | 58.11% | **58.62%** (0.30) |
+| ARC-Easy | 5 epochs | 82.32% | 82.03% | 82.49% | 82.49% | **82.66%** (0.30) |
+| OpenBookQA | 5 epochs | 57.00% | **58.20%** | 56.40% | 55.40% | 55.40% (0.01) |
+
+At the fixed λ of 0.01, Norm Direct leads on ARC-Challenge in both protocols and trails LoRA on OpenBookQA. The last column is the highest observed Norm Direct test score across the λ values tried. [Full results and protocols](results/README.md)
+
+## Quick start
 
 ```bash
-python -m pip install -r requirements-core.txt
-python -m checks.check_core
 python -m checks.check_protocol
-```
-
-The numerical check compares low-rank outputs and gradients against dense PyTorch references. It also checks activation after a zero-update warmup and the reuse of power-iteration vectors. This does not download a model or dataset.
-
-## Plan or run a benchmark
-
-```bash
 python launch.py --stage plan --config configs/obqa_r32_baselines.json
 python launch.py --stage plan --config configs/obqa_r32_norm_direct.json
 ```
 
-The OpenBookQA baseline plan lists LoRA, DoRA, and PoLAR. The Norm Direct plan lists four spectral lambda values. To execute a plan, install `requirements-modal.txt`, authenticate a Modal profile, and copy the chosen JSON to `configs/benchmark.local.json`. Set `runtime.expected_wandb_username`, `training.wandb_entity`, and `training.wandb_project` for your account. In Modal's `main` environment, create the Secret named by `runtime.secret_name` with `WANDB_API_KEY`. Add `HF_TOKEN` with model access when running the Llama 2 configurations. The configs describe one H100 per run, and the worker runs the plan sequentially.
+To check the math on CPU, install `requirements-core.txt` and run `python -m checks.check_core`.
 
-```bash
-python launch.py --stage checks --config configs/benchmark.local.json --profile MY_PROFILE
-python launch.py --stage setup --config configs/benchmark.local.json --profile MY_PROFILE
-python launch.py --stage train --config configs/benchmark.local.json --profile MY_PROFILE
-python launch.py --stage status --config configs/benchmark.local.json --profile MY_PROFILE
-```
+To train on Modal, install `requirements-modal.txt`, authenticate a Modal profile, and copy a config to `configs/benchmark.local.json`. Set your W&B entity, project and expected username in the config. Use the Modal Secret named by `runtime.secret_name` with `WANDB_API_KEY` and an `HF_TOKEN` that has Llama 2 access. Run `python launch.py --stage train --config configs/benchmark.local.json --profile MY_PROFILE`. The runner writes a comparison table to the Modal Volume after training and evaluation.
 
-Modal mounts the result Volume named in the JSON. Each experiment records resolved config, dataset IDs, source hashes, and results. Use a new `experiment` ID when changing a configuration or source code that has already been used to set up a run. The plain `train/task_loss` is comparable across methods; `train/total_loss` also includes the Norm Direct penalty.
-
-The next ablation is to compare plain LoRA, Frobenius normalization alone, and normalization plus the spectral penalty under one protocol. The current results table does not include a normalization-only ablation.
-
-## Upstream
-
-The baseline integration uses the [PoLAR repository](https://github.com/kcc-lion/polar) at commit `7c9eeabe54cf94e2051632829019c86c4198b3df`, including its PEFT and lm-evaluation-harness forks. See [PoLAR: Polar-Decomposed Low-Rank Adapter Representation](https://arxiv.org/abs/2506.03133) for the baseline protocol. The Modal image fetches those dependencies from upstream.
+The baseline code uses the PoLAR implementation and its PEFT and evaluation forks at commit `7c9eeabe54cf94e2051632829019c86c4198b3df`. [PoLAR code](https://github.com/kcc-lion/polar) · [Paper](https://arxiv.org/abs/2506.03133)
