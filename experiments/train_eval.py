@@ -180,12 +180,49 @@ class PilotTrainer(Trainer):
         self.controller = controller
         self.identity = identity
         self.aux = {}
+        self.activation = getattr(controller, 'activation', None)
+
+    def get_batch_samples(self, epoch_iterator, num_batches, device):
+        if self.activation is not None:
+            # 4.50.3 computes the remainder from examples, not microbatches.
+            # Let StopIteration delimit the actual last group (43 OBQA rows).
+            num_batches = self.args.gradient_accumulation_steps
+        batches, items = super().get_batch_samples(epoch_iterator, num_batches, device)
+        if self.activation is not None:
+            self.sentences = sum(len(b['attention_mask']) for b in batches)
+            self.step_task = 0.
+            self.step_activation = 0.
+        return batches, items
+
+    def _activation_step(self, model, inputs, num_items_in_batch):
+        model.train()
+        if hasattr(self.optimizer, 'train'):
+            self.optimizer.train()
+        inputs = self._prepare_inputs(inputs)
+        self.activation.begin(inputs['attention_mask'], self.controller.active)
+        with self.compute_loss_context_manager():
+            task = self.compute_loss(model, inputs, num_items_in_batch=num_items_in_batch)
+        # Preserve Trainer's task reduction, including its token-based denominator.
+        if not self.model_accepts_loss_kwargs and self.compute_loss_func is None:
+            task = task / self.args.gradient_accumulation_steps
+        self.step_task = self.step_task + task.detach()
+        term = self.activation.end()
+        combined = task
+        if term is not None:
+            weighted = term * (len(inputs['attention_mask']) / self.sentences)
+            self.step_activation = self.step_activation + weighted.detach()
+            combined = task + self.controller.cfg['activation_lambda'] * weighted
+        self.accelerator.backward(combined * self.accelerator.gradient_accumulation_steps)
+        return task.detach()
 
     def training_step(self, model, inputs, num_items_in_batch=None):
         controller = self.controller
         if isinstance(controller, NormalizedFrobenius) and controller.active and not controller.probe_done:
             batch_fingerprint(inputs, controller.batch_digest)
-        task_loss = super().training_step(model, inputs, num_items_in_batch)
+        if self.activation is None:
+            task_loss = super().training_step(model, inputs, num_items_in_batch)
+        else:
+            task_loss = self._activation_step(model, inputs, num_items_in_batch)
         if self.controller and self.accelerator.sync_gradients:
             loss = self.controller.penalty(self.state.global_step + 1, self.state.max_steps)
             self.aux = {'train/spectral_loss': 0.0, 'train/lambda': 0.0}
@@ -193,6 +230,21 @@ class PilotTrainer(Trainer):
                 coefficient = self.controller.cfg['spectral_lambda']
                 self.accelerator.backward(coefficient * loss * self.accelerator.gradient_accumulation_steps)
                 self.aux = {'train/spectral_loss': loss.detach().item(), 'train/lambda': coefficient}
+            if self.activation is not None:
+                self.activation_stats = self.activation.finish_step(self.sentences)
+                weight = self.controller.cfg['activation_lambda'] if self.controller.active else 0.
+                self.aux.update({
+                    'train/task_loss': float(self.step_task),
+                    'train/effective_sentences': self.sentences,
+                    'train/activation_loss': float(self.step_activation),
+                    'train/activation_lambda': weight,
+                    'train/activation_penalty': weight * float(self.step_activation),
+                    'train/spectral_penalty': self.aux['train/lambda'] * self.aux['train/spectral_loss'],
+                })
+                for key, values in self.activation_stats.items():
+                    valid = values[~values.isnan()]
+                    if valid.numel():
+                        self.aux['activation/' + key] = valid.mean().item()
         return task_loss
 
     def _save_checkpoint(self, model, trial):
@@ -222,6 +274,9 @@ class RunMetrics(TrainerCallback):
             if key not in self.base_norms:
                 self.base_norms[key] = torch.linalg.vector_norm(factor.base.detach().float()).item()
             values = factor_norms(factor.A, factor.B, factor.S, factor.gamma)
+            if self.trainer.activation is not None:
+                values['normalized_spectral'] = (values['spectral'] / values['frobenius']
+                                                 if values['frobenius'] else None)
             rows.append({'optimizer_step': step, 'module': key, 'layer': int(layer.removeprefix('layer')),
                          'target': target.rsplit('.', 1)[-1], **values,
                          'relative_frobenius': values['frobenius'] / self.base_norms[key],
@@ -233,9 +288,9 @@ class RunMetrics(TrainerCallback):
         self.norm_rows.extend(rows)
         metrics = {}
         if rows:
-            for field in ('frobenius', 'relative_frobenius', 'spectral', 'stable_rank',
+            for field in ('frobenius', 'relative_frobenius', 'spectral', 'stable_rank', 'normalized_spectral',
                           'frobenius_pre_rescale', 'frobenius_post_rescale'):
-                values = [row[field] for row in rows if row[field] is not None]
+                values = [row[field] for row in rows if row.get(field) is not None]
                 if values:
                     for tag, q in [('p10', .1), ('median', .5), ('p90', .9)]:
                         metrics[f'norms/{field}/{tag}'] = float(np.quantile(values, q))
@@ -286,6 +341,12 @@ class RunMetrics(TrainerCallback):
         controller = self.trainer.controller
         if controller:
             metrics['train/total_loss'] = metrics['train/task_loss'] + metrics['train/lambda'] * metrics['train/spectral_loss']
+            if self.trainer.activation is not None:
+                metrics['train/total_loss'] += metrics['train/activation_penalty']
+                metrics['train/optimizer_skipped'] = self.trainer.accelerator.optimizer_step_was_skipped
+                if step % self.cfg['norm_every'] == 0 or step == state.max_steps:
+                    metrics.update(activation_audit(self.folder / 'activation_audit.csv', step,
+                                                   self.factors, self.trainer.activation_stats, append=True))
             metrics['train/successful_updates'] = self.trainer.controller.successful
             if 'projection/target_relative_error_max' in self.projection:
                 metrics['norms/max_projection_error'] = self.projection['projection/target_relative_error_max']
@@ -311,6 +372,8 @@ class RunMetrics(TrainerCallback):
             'learning_rate': metrics['train/lr'], 'spectral_loss': metrics.get('train/spectral_loss'),
             'spectral_lambda': metrics.get('train/lambda'), 'total_loss': metrics.get('train/total_loss'),
             'optimizer_skipped': self.trainer.accelerator.optimizer_step_was_skipped,
+            **{k.split('/')[1]: v for k, v in self.trainer.aux.items()
+               if k.startswith(('train/activation_', 'train/spectral_penalty', 'train/effective_sentences'))},
         }], append=True)
         self.run.log(metrics)
 
@@ -382,6 +445,11 @@ class NormalizationProbe(TrainerCallback):
         write_json(path, batch)
         write_json(self.folder / 'lr_probe_batch.json', batch)
         write_csv(self.folder / 'lr_probe.csv', rows)
+        if controller.cfg.get('source_platform') == 'kaggle-offline':
+            self.run.log({'optimizer_step': batch['optimizer_step'],
+                          'lr_probe/seconds': time.perf_counter() - started})
+            controller.probe_done = True
+            return
         import wandb
         rates = controller.cfg['probe_learning_rates']
         medians = [float(np.median([row['delta_norm'] for row in rows if row['learning_rate'] == lr]))
@@ -393,6 +461,23 @@ class NormalizationProbe(TrainerCallback):
                           table, 'learning_rate', 'median_delta_norm', title='One AdamW update'),
                       'lr_probe/seconds': time.perf_counter() - started})
         controller.probe_done = True
+
+
+def activation_audit(path, step, factors, stats, append=False):
+    rows = [{'optimizer_step': step, 'module': module_key(f.name)} for f in factors]
+    metrics = {}
+    for name in ('input_norm', 'raw_output_norm', 'normalized_output_norm', 'directional_gain'):
+        values = stats[name].tolist() if name in stats else [None] * len(rows)
+        valid = []
+        for row, value in zip(rows, values):
+            row[name] = None if value is None or math.isnan(value) else value
+            if row[name] is not None:
+                valid.append(value)
+        if valid:
+            for tag, q in [('p10', .1), ('median', .5), ('p90', .9)]:
+                metrics[f'activation/{name}/{tag}'] = float(np.quantile(valid, q))
+    write_csv(path, rows, append=append)
+    return metrics
 
 
 ARC_SPLITS = {

@@ -28,6 +28,7 @@ SOURCE_NAMES = (
     'experiments/experiment_plan.py',
     'experiments/modal_runner.py',
     'norm_direct/layer.py',
+    'norm_direct/activation.py',
     'norm_direct/frobenius.py',
     'norm_direct/spectral.py',
     'norm_direct/controller.py',

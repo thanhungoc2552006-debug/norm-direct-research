@@ -55,16 +55,17 @@
     "source_platform": "modal"
   },
   "sources": {
-    "experiments/train_eval.py": "c0de1d1fc0a3fce4897c247b9d09000368674e2c55cf1d1378a2558afddeaaf4",
+    "experiments/train_eval.py": "0368a7613c2280edab333ba5d04d2ebc31b5d21583bb3940462c8f18f8befd6c",
     "experiments/adapter_norms.py": "2db1dd2235465026be080e7f47a690fe84ab4b9b8959a62e016780f817b4d13d",
     "experiments/projection.py": "9630ad0f4fba8226325570cd6e38b00d88f29773fa693617967c4cfb34fac4f8",
     "experiments/probes.py": "53b5694047153cb27d0968b8be2a37dd66a300e75e6d786ab6ea39df69603b2e",
-    "experiments/experiment_plan.py": "305a8f47b556314e9ce2092a077c8566f3b954ad2eb67873d030ac45f8c8d52b",
+    "experiments/experiment_plan.py": "34ed95fc21a5060d1313ba894d2d8b15d88123c91255d16ba62d62c58b59ecfa",
     "experiments/modal_runner.py": "f1803c7e0a9a0e5dea8cf33439f1bc55c1de8928297070bdbbd90d2388842875",
-    "norm_direct/layer.py": "bc57821990aac8a44897c4e646c1f3e78b9327e094e3396577565fabd7232439",
+    "norm_direct/layer.py": "d5d3f982bdfd3f2298ff41f869631b3a26915ee1022f12d1fbf48269fd557bb3",
+    "norm_direct/activation.py": "6cf148fed74422b62ab90d08cf6848a3f1cbfa77b986a984c7c89d6070ee09a8",
     "norm_direct/frobenius.py": "54c428a95168aafe1c159518f43563a3365e6cd250d214cb0dbbc9d78c83a9d7",
     "norm_direct/spectral.py": "fe84e7b983142d90ae538deb6147aaf830d09084823207120a1267a38b54608a",
-    "norm_direct/controller.py": "aba19e33353903cca73c4a61692852ab4d0818bb9b6c5aa56530c1dab197511b"
+    "norm_direct/controller.py": "6b0897d11eabe66b72bf4aa191a7eafdcbac1e6dc781058df7a3410a90360c3b"
   },
   "original_notebook_sha256": "4480d25ce6819b9f38c0e499c3e76714584a7ef89f82d508f7b3bdabaf2f9d05",
   "original_source_text_sha256": {
@@ -86,6 +87,7 @@
     "Use upstream SIQA and OBQA task definitions with pinned datasets and labeled final splits",
     "Load the upstream BoolQ task and report its labeled validation accuracy",
     "Rename pipeline modules and update references",
-    "Separate PyTorch method from experiment and Modal code"
+    "Separate PyTorch method from experiment and Modal code",
+    "Add opt-in ND-AR per-sentence penalties and adapter audits for OpenBookQA"
   ]
 }

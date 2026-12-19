@@ -2,6 +2,7 @@
 import torch
 
 from .frobenius import factor_norm
+from .activation import ActivationLoss
 from .layer import install_forward
 from .spectral import SpectralPenalty, spectral_value
 
@@ -18,7 +19,12 @@ class NormalizedController(SpectralPenalty):
                     'a-raw', 'b-raw', 'a-normalized', 'b-normalized'):
                 raise ValueError('Invalid spectral factor target for ' + method)
         self.activation_updates = None
-        install_forward(model, factors, method, lambda: self.active)
+        self.activation = None
+        if 'activation_variant' in cfg:
+            if method != 'norm_direct' or self.factor_target is not None:
+                raise ValueError('Activation loss requires Norm Direct on delta-w1')
+            self.activation = ActivationLoss([f.name for f in factors], cfg['activation_variant'])
+        install_forward(model, factors, method, lambda: self.active, activation=self.activation)
 
     @property
     def active(self):
