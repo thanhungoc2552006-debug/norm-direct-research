@@ -55,7 +55,10 @@ mark{background:#fef0b7;color:#51390d;padding:0 3px;border-radius:3px}footer{pad
 #arcsteps{max-height:420px}#arcsteps thead{position:sticky;z-index:5;top:0}
 #train details .tablebox{max-height:460px}.note4{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:13px}
 @media(max-width:1040px){html{scroll-padding-top:130px}nav .links{gap:14px}#overview .card{padding:15px}}
-@media(max-width:700px){#tasks{width:100%;flex-wrap:nowrap}#tasks button{flex:1;padding:7px 1px;font-size:12px;white-space:nowrap}#tasks em{margin-left:1px;font-size:10px}.arc .statline{grid-template-columns:repeat(2,minmax(0,1fr))}.arc .statline b{font-size:19px}#overview h2{font-size:20px}}#overview details{border-top:1px solid var(--line);padding:10px 0 0;margin-top:12px}#overview summary{font-weight:650;color:#174c54}#overview summary:hover{color:var(--t)}#overview details[open] summary{margin-bottom:12px}</style>
+@media(max-width:700px){#tasks{width:100%;flex-wrap:nowrap}#tasks button{flex:1;padding:7px 1px;font-size:12px;white-space:nowrap}#tasks em{margin-left:1px;font-size:10px}.arc .statline{grid-template-columns:repeat(2,minmax(0,1fr))}.arc .statline b{font-size:19px}#overview h2{font-size:20px}}#overview details{border-top:1px solid var(--line);padding:10px 0 0;margin-top:12px}#overview summary{font-weight:650;color:#174c54}#overview summary:hover{color:var(--t)}#overview details[open] summary{margin-bottom:12px}#matrix4 th:nth-last-child(2),#matrix4 td:nth-last-child(2){background-color:#0085770c;border-left:1px solid #d5e6e3}
+#matrix4 tr.best td:nth-last-child(2){background:#ccece3;color:#075848}
+#matrix4 th,#matrix4 td{padding-inline:10px}
+</style>
 <body><header id="top"><div class="wrap">
 <div class="brand"><b><span class="sig"><i></i><i></i><i></i></span> LORA-AR &nbsp; / &nbsp; LLAMA-2-7B</b><span>21 RUN &nbsp; · &nbsp; 4.170 BƯỚC &nbsp; · &nbsp; SEED 0</span></div>
 <div class="hero"><div><div class="eyebrow">Báo cáo thực nghiệm &nbsp; / &nbsp; OBQA · BoolQ · ARC-C · ARC-E</div><h1>Activation và drift trên 4 task</h1>
@@ -365,7 +368,7 @@ function overview(){
  '<button class="tlink" onclick="loadTask(\''+t+'\')">'+t+' ↘</button>',rs.length,metric,fmt(r.hit,0)+' / '+fmt(n,0),'<b>'+pct(100*r.hit/n)+'</b>',pct(100*lo/n),sig(r.hit-lo,0),plotdelta(100*(r.hit-lo)/n),ar?pct(100*ar/n):'—',ar?cell(100*(r.hit-ar)/n):'—']);
  $('overview').innerHTML='<article class="card"><div class="row"><h2>So sánh phương pháp trên 4 task</h2><select aria-label="Phạm vi so sánh" id="sets4" onchange="matrix4(this.value)"><option value="main">Baseline và kết quả chính</option><option value="full">Tất cả λ đã thử</option><option value="old">Thêm các đợt cũ trong README</option></select></div><div id="matrix4"></div>'+
  '<details><summary>Chênh lệch với LoRA và LoRA-AR ở λ act = 1, λ drift = 2×10⁻⁵</summary>'+
- table(head,rows)+read('<b>Đọc theo hàng.</b> Cột Run đếm các lần chạy có cả hai khoản phạt và có log. Điểm và chênh lệch dùng riêng mức 2e-5. Thanh xanh bên phải là tăng, thanh đỏ bên trái là giảm so với LoRA, cùng thang ±2 điểm phần trăm (đpt). Tính từ số câu đúng trước khi làm tròn. Không lấy trung bình các tập và cách chấm khác nhau.')+
+ table(head,rows)+read('<b>Đọc theo hàng.</b> Cột Run đếm các lần chạy có cả hai khoản phạt và có log. Điểm và chênh lệch dùng riêng mức 2e-5. Thanh xanh bên phải là tăng, thanh đỏ bên trái là giảm so với LoRA, cùng thang ±2 điểm phần trăm (đpt). Tính từ số câu đúng trước khi làm tròn. Mỗi hàng so sánh trên cùng một tập và cách chấm.')+
  '<div class="call"><b>Chỉ OBQA và BoolQ có mốc LoRA-AR để so khi thêm drift.</b> OBQA tăng 6 câu, BoolQ giảm 1 câu. ARC-C và ARC-E mới có một mức λ, chưa có run chỉ phạt activation. Ở hai task ARC, chênh lệch với LoRA bao gồm cả hai khoản phạt. Mỗi cấu hình chỉ có seed 0.</div></details>'+
  '<details id="fourtrain"><summary>So sánh chỉ số training trên bốn task · λ drift = 2e-5</summary>'+
  table(['Task','Bước','CE','Act','Drift thô','λ × Drift','Act / Tổng','λ × Drift / Tổng','Drift tương đối','Cosine'],taskInfo.map(({t,r})=>{
@@ -401,19 +404,25 @@ function matrix4(mode){
  for(let run of D.runs.OBQA)if(run.l!==.00002)push('Act + drift',0,1,run.l,taskInfo.map(x=>x.rs.find(z=>z.l===run.l)?.hit));
  }
  let tops=tasks4.map((_,i)=>max(items.map(o=>o.hits[i]).filter(valid)));
- let rows=items.map(o=>{
+ for(const o of items){
+  o.avg=o.hits.length===4 && o.hits.every(valid)?mean(o.hits.map((hit,i)=>100*hit/taskInfo[i].n)):null
+ }
+ const ranked=items.filter(o=>valid(o.avg)).sort((a,b)=>b.avg-a.avg);
+ const ours=items.find(o=>o.focus),loScore=items.find(o=>o.name==='LoRA').avg;
+ const rankOf=o=>1+ranked.filter(x=>x.avg>o.avg).length;
+ let rows=[...ranked,...items.filter(o=>!valid(o.avg))].map(o=>{
  let row=[o.focus?'<b>Act + drift</b>':o.name,...[o.ls,o.la,o.ld].map(v=>v===.00002?'<b>2×10⁻⁵</b>':v===0?'0':label({l:v})),...o.hits.map((hit,i)=>{
  if(!valid(hit))return '—'
  let n=taskInfo[i].n,p=pct(100*hit/n);
  return '<span '+tip(tasks4[i]+' · '+hit+' / '+n)+'>'+(hit===tops[i]?'<b class="pos">★ '+p+'</b>':o.focus?'<b>'+p+'</b>':p)+'</span>'
- })];row.best=o.focus;return row
+ }),valid(o.avg)?'<b class="'+(rankOf(o)===1?'pos':'')+'">'+(rankOf(o)===1?'★ ':'')+pct(o.avg)+'</b>':'—',valid(o.avg)?rankOf(o):'—'];row.best=o.focus;return row
  });
  if(mode==='old')for(let [ep,name,target,ls,c,e] of history){
- rows.push(['Cũ · '+(ep||5)+' epoch · '+name+(target&&target!=='—'?' · '+target:''),ls==='—'?0:nf.format(+ls),0,0,...(ep?[null,null,c,e]:[e,null,null,null]).map(x=>valid(x)?pct(x):'—')])
+ rows.push(['Cũ · '+(ep||5)+' epoch · '+name+(target&&target!=='—'?' · '+target:''),ls==='—'?0:nf.format(+ls),0,0,...(ep?[null,null,c,e]:[e,null,null,null]).map(x=>valid(x)?pct(x):'—'),'—','—'])
  }
- $('matrix4').innerHTML=table(['Phương pháp','λ spec','λ act','λ drift',...tasks4],rows)+
- read('<b>Hàng xanh</b> là cấu hình chung bạn chọn. ★ chỉ điểm cao nhất từng cột trong các hàng đang hiện thuộc đợt chính. Dấu — là chưa có kết quả. OBQA và hai task ARC dùng test/acc_norm. BoolQ dùng validation/acc. Di chuột lên điểm để xem số câu đúng khi có dữ liệu.')+
- '<div class="call"><b>So với LoRA</b> &nbsp; OBQA +0,80 · BoolQ −1,71 · ARC-C −1,02 · ARC-E +1,18 điểm phần trăm.<br><b>So với LoRA-AR</b> &nbsp; OBQA thêm 6 câu đúng, BoolQ giảm 1 câu. Hai task ARC chưa có mốc chỉ phạt activation. Mỗi cấu hình chính có một seed.</div>'+
+ $('matrix4').innerHTML=table(['Phương pháp','λ spec','λ act','λ drift',...tasks4,'Trung bình','Hạng'],rows)+
+ read('<b>Trung bình</b> tính trên điểm chưa làm tròn, mỗi task chiếm 25%. Chỉ xếp hạng cấu hình có đủ 4 điểm. OBQA và hai task ARC dùng test/acc_norm, BoolQ dùng validation/acc. Đây là chỉ số tổng hợp để so sánh. ★ đánh dấu điểm cao nhất của đợt chính, dấu — là thiếu dữ liệu.')+
+ '<div class="call"><b>Act + drift đạt '+pct(ours.avg)+', xếp hạng '+rankOf(ours)+'/'+ranked.length+'</b> · Chênh lệch trung bình so với LoRA là '+sig(ours.avg-loScore)+' điểm phần trăm.<br><b>So với LoRA</b> &nbsp; OBQA +0,80 · BoolQ −1,71 · ARC-C −1,02 · ARC-E +1,18 điểm phần trăm.<br><b>So với LoRA-AR</b> &nbsp; OBQA thêm 6 câu đúng, BoolQ giảm 1 câu. Hai task ARC chưa có mốc chỉ phạt activation. Mỗi cấu hình chính có một seed.</div>'+
  '<p class="sub mt">Mốc chính từ results/r32, log Kaggle và W&amp;B. Điểm LoRA-AR BoolQ do bạn cung cấp. '+(mode==='main'?'Chọn “Tất cả λ đã thử” để xem thêm ND Raw, ND Norm, LoRA-AR, Spectral A/B và các mức drift.':'Các lần chạy OBQA trước lấy từ results/lora_obqa_winogrande/data/all_runs.csv và log Kaggle. ND là Norm-Direct.')+(mode==='old'?' Các hàng “Cũ” từ results/README.md thuộc các đợt riêng, có thể trùng mốc hoặc khác thiết lập. Không dùng các hàng này để xếp hạng hay tính chênh lệch.':'')+'</p>'
 }
 
