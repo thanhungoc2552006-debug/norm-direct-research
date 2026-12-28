@@ -404,7 +404,7 @@ function matrix4(mode){
  for(let [name,ls,la,ld,y] of previous)if(name!=='LoRA-AR'||la!==1)push(name,ls,la,ld,[y,null,null,null])
  for(let run of D.runs.OBQA)if(run.l!==.00002)push('Act + drift',0,1,run.l,taskInfo.map(x=>x.rs.find(z=>z.l===run.l)?.hit));
  }
- let tops=tasks4.map((_,i)=>max(items.map(o=>o.hits[i]).filter(valid)));
+ const topTwo=tasks4.map((_,i)=>items.map(o=>o.hits[i]).filter(valid).sort((a,b)=>b-a).slice(0,2));
  for(const o of items){
   o.avg=o.hits.length===4 && o.hits.every(valid)?mean(o.hits.map((hit,i)=>100*hit/taskInfo[i].n)):null
  }
@@ -412,17 +412,17 @@ function matrix4(mode){
  const ours=items.find(o=>o.focus),loScore=items.find(o=>o.name==='LoRA').avg;
 
  let rows=[...complete,...items.filter(o=>!valid(o.avg))].map(o=>{
- let row=[o.focus?'<b>Act + drift</b>':o.name,...[o.ls,o.la,o.ld].map(v=>v===.00002?'<b>2×10⁻⁵</b>':v===0?'0':label({l:v})),...o.hits.map((hit,i)=>{
+ let row=[o.name,...[o.ls,o.la,o.ld].map(v=>v===.00002?'2×10⁻⁵':v===0?'0':label({l:v})),...o.hits.map((hit,i)=>{
  if(!valid(hit))return '—'
  let n=taskInfo[i].n,p=pct(100*hit/n);
- return '<span '+tip(tasks4[i]+' · '+hit+' / '+n)+'>'+(hit===tops[i]?'<b class="pos">★ '+p+'</b>':o.focus?'<b>'+p+'</b>':p)+'</span>'
- }),valid(o.avg)?'<b class="'+(o.avg===complete[0].avg?'pos':'')+'">'+(o.avg===complete[0].avg?'★ ':'')+pct(o.avg)+'</b>':'—'];row.best=o.focus;return row
+ return '<span '+tip(tasks4[i]+' · '+hit+' / '+n)+'>'+(topTwo[i].includes(hit)?'<b>'+p+'</b>':p)+'</span>'
+ }),valid(o.avg)?pct(o.avg):'—'];row.best=o.focus;return row
  });
  if(mode==='old')for(let [ep,name,target,ls,c,e] of history){
  rows.push(['Cũ · '+(ep||5)+' epoch · '+name+(target&&target!=='—'?' · '+target:''),ls==='—'?0:nf.format(+ls),0,0,...(ep?[null,null,c,e]:[e,null,null,null]).map(x=>valid(x)?pct(x):'—'),'—'])
  }
  $('matrix4').innerHTML=table(['Phương pháp','λ spec','λ act','λ drift',...tasks4,'Trung bình'],rows)+
- read('<b>Trung bình</b> tính trên điểm chưa làm tròn, mỗi task chiếm 25%. Chỉ tính trung bình khi có đủ điểm trên 4 task. OBQA và hai task ARC dùng test/acc_norm, BoolQ dùng validation/acc. Đây là chỉ số tổng hợp để so sánh. ★ đánh dấu điểm cao nhất trong các hàng đang hiển thị thuộc đợt chính, dấu — là thiếu dữ liệu.')+
+ read('<b>Trung bình</b> tính trên điểm chưa làm tròn, mỗi task chiếm 25%. Chỉ tính trung bình khi có đủ điểm trên 4 task. OBQA và hai task ARC dùng test/acc_norm, BoolQ dùng validation/acc. Đây là chỉ số tổng hợp để so sánh. Mỗi cột task in đậm hai kết quả cao nhất trong các hàng đang hiển thị của đợt chính, kể cả đồng hạng. Dấu — là thiếu dữ liệu.')+
  '<div class="call"><b>Act + drift đạt '+pct(ours.avg)+'</b> · Chênh lệch trung bình so với LoRA là '+sig(ours.avg-loScore)+' điểm phần trăm.<br><b>So với LoRA</b> &nbsp; OBQA +0,80 · BoolQ −1,71 · ARC-C −1,02 · ARC-E +1,18 điểm phần trăm.'+(mode==='main'?'':'<br><b>So với LoRA-AR</b> &nbsp; OBQA thêm 6 câu đúng, BoolQ giảm 1 câu. Hai task ARC chưa có mốc chỉ phạt activation.')+' Mỗi cấu hình chính có một seed.</div>'+
  '<p class="sub mt">Mốc chính từ results/r32, log Kaggle và W&amp;B. '+(mode==='main'?'Chọn “Tất cả λ đã thử” để xem các cấu hình khác.':'Điểm LoRA-AR BoolQ do bạn cung cấp. Các lần chạy OBQA trước lấy từ results/lora_obqa_winogrande/data/all_runs.csv và log Kaggle. ND là Norm-Direct.')+(mode==='old'?' Các hàng “Cũ” từ results/README.md thuộc các đợt riêng, có thể trùng mốc hoặc khác thiết lập. Các hàng này không dùng để tính chênh lệch.':'')+'</p>'
 }
