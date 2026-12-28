@@ -363,25 +363,23 @@ function overview(){
  const head=['Task','Run','Chỉ số','Đúng / Tổng','Act + drift','LoRA','Δ câu','Δ LoRA (đpt)','LoRA-AR','Δ AR (đpt)'];
  let rows=taskInfo.map(({t,rs,r,n,lo,ar,metric})=>[
  '<button class="tlink" onclick="loadTask(\''+t+'\')">'+t+' ↘</button>',rs.length,metric,fmt(r.hit,0)+' / '+fmt(n,0),'<b>'+pct(100*r.hit/n)+'</b>',pct(100*lo/n),sig(r.hit-lo,0),plotdelta(100*(r.hit-lo)/n),ar?pct(100*ar/n):'—',ar?cell(100*(r.hit-ar)/n):'—']);
- const matrix=['LoRA','DoRA','PoLAR','Norm-Direct · 0.01','Norm-Direct · 0.1','Norm-Direct · 1','LoRA-AR','Act + drift · 2e-5'].map((name,i)=>{
- let row=[name,...taskInfo.map(({r,n,refs})=>{let hit=i===7?r.hit:refs.find(e=>e[0]===name)?.[1];if(!valid(hit))return '—'
- let best=hit===max([r.hit,...refs.map(e=>e[1])]);return '<span '+tip(hit+' / '+n)+'>'+(best?'<b class="pos">★ '+pct(100*hit/n)+'</b>':pct(100*hit/n))+'</span>'})];row.best=i===7;return row})
- $('overview').innerHTML='<article class="card"><div class="row"><h2>Cùng hệ số phạt trên bốn task</h2>'+tag('λ act = 1 &nbsp; · &nbsp; λ drift = 2e-5')+'</div>'+
+ $('overview').innerHTML='<article class="card"><div class="row"><h2>So sánh phương pháp trên 4 task</h2><select aria-label="Phạm vi so sánh" id="sets4" onchange="matrix4(this.value)"><option value="main">Baseline và kết quả chính</option><option value="full">Tất cả λ đã thử</option><option value="old">Thêm các đợt cũ trong README</option></select></div><div id="matrix4"></div>'+
+ '<details><summary>Chênh lệch với LoRA và LoRA-AR ở λ act = 1, λ drift = 2×10⁻⁵</summary>'+
  table(head,rows)+read('<b>Đọc theo hàng.</b> Cột Run đếm các lần chạy có cả hai khoản phạt và có log. Điểm và chênh lệch dùng riêng mức 2e-5. Thanh xanh bên phải là tăng, thanh đỏ bên trái là giảm so với LoRA, cùng thang ±2 điểm phần trăm (đpt). Tính từ số câu đúng trước khi làm tròn. Không lấy trung bình các tập và cách chấm khác nhau.')+
- '<div class="call"><b>Chỉ OBQA và BoolQ có mốc LoRA-AR để so khi thêm drift.</b> OBQA tăng 6 câu, BoolQ giảm 1 câu. ARC-C và ARC-E mới có một mức λ, chưa có run chỉ phạt activation. Ở hai task ARC, chênh lệch với LoRA bao gồm cả hai khoản phạt. Mỗi cấu hình chỉ có seed 0.</div>'+
+ '<div class="call"><b>Chỉ OBQA và BoolQ có mốc LoRA-AR để so khi thêm drift.</b> OBQA tăng 6 câu, BoolQ giảm 1 câu. ARC-C và ARC-E mới có một mức λ, chưa có run chỉ phạt activation. Ở hai task ARC, chênh lệch với LoRA bao gồm cả hai khoản phạt. Mỗi cấu hình chỉ có seed 0.</div></details>'+
  '<details id="fourtrain"><summary>So sánh chỉ số training trên bốn task · λ drift = 2e-5</summary>'+
  table(['Task','Bước','CE','Act','Drift thô','λ × Drift','Act / Tổng','λ × Drift / Tổng','Drift tương đối','Cosine'],taskInfo.map(({t,r})=>{
  let a=k=>average20(r,k);return [t,r.steps,fmt(a('task_loss'),4),fmt(a('activation_loss'),4),fmt(a('drift_loss')),fmt(a('drift_penalty'),6),pct(100*a('activation_penalty_ratio')),'<b>'+fmt(100*a('drift_penalty_ratio'),3)+'%</b>',pct(100*a('drift_relative')),fmt(a('drift_cosine'),4)]
  }))+
  read('<b>Drift chiếm 0,121–0,158% tổng loss</b> trong 20 bước cuối. Tỷ lệ tính riêng từng bước rồi lấy trung bình. Phần drift nhỏ trong giá trị loss vẫn có thể ảnh hưởng đến gradient. Drift tương đối so độ lệch với độ dài vector gốc. Cosine gần 1 nghĩa là hai vector gần cùng hướng.')+
  '<div class="row mt"><h3>Đối chiếu một chỉ số</h3><select aria-label="Chỉ số trên bốn task" onchange="fourMetric(+this.value)">'+metrics.map((m,i)=>'<option value="'+i+'" '+(i===3?'selected':'')+'>'+m[1]+'</option>').join('')+'</select></div><div id="compare4"></div></details>'+
- '<details><summary>So sánh các phương pháp trên cả bốn task</summary>'+table(['Phương pháp',...tasks4],matrix)+read('★ là điểm cao nhất ở từng cột trong bảng. Dấu — là thiếu mốc so sánh. Các giá trị sau Norm-Direct là hệ số của phương pháp đó. Các run lịch sử có thể khác môi trường. Mốc LoRA-AR trên BoolQ lấy từ điểm AR-100 bạn cung cấp.')+'</details>'+
  '<details id="all4"><summary>Bốn bảng riêng · xem nhanh toàn bộ 21 run</summary>'+taskInfo.map(({t,rs,n,lo,metric})=>{
  let top=max(rs.map(x=>x.hit));return '<h3 class="mt">'+t+' · '+metric+' · '+fmt(n,0)+' câu</h3>'+table(['λ drift','Bước','Đúng','Điểm chính','Δ LoRA (đpt)','CE','Act','Drift','λ × Drift','Tổng loss','Bỏ qua'],rs.map(r=>{
  let v=[label(r),r.steps,r.hit,(r.hit===top?'★ ':'')+pct(100*r.hit/n),cell(100*(r.hit-lo)/n),...['task_loss','activation_loss','drift_loss','drift_penalty','total_loss'].map(k=>num(average20(r,k))),sum(r.h['train/optimizer_skipped'].filter(valid))];v.best=r.hit===top;return v
  }))+read(({OBQA:'2e-5 và 3e-5 đồng điểm. Đã dùng test để so λ, nên kết quả mang tính thăm dò.',BoolQ:'2e-5 cao hơn 3e-5 đúng hai câu. Chưa có log bộ BoolQ 6 run.','ARC-C':'Ít hơn LoRA 12 câu trên test và 7 câu trên validation theo acc_norm.','ARC-E':'Nhiều hơn LoRA 28 câu trên test và 10 câu trên validation theo acc_norm.'})[t])
  }).join('')+read('CE là loss dự đoán token. Act và Drift là hai giá trị phạt thô. Tổng loss bằng CE + Act + λ × Drift. Mỗi giá trị loss là trung bình 20 bước cuối. Bỏ qua đếm cập nhật optimizer bị bỏ qua trong cả run. ★ chỉ giá trị cao nhất trong số các run đã có.')+'</details>'+
- '<div class="note4"><span class="sub">Chọn tên task để xem bảng chi tiết, đồ thị và cấu hình. Hai task ARC lấy trực tiếp từ <a href="'+baseUrl+'" target="_blank" rel="noopener">W&amp;B ↗</a>.</span></div></article>'
+ '<div class="note4"><span class="sub">Chọn tab task bên dưới để xem bảng chi tiết, đồ thị và cấu hình. Hai task ARC lấy trực tiếp từ <a href="'+baseUrl+'" target="_blank" rel="noopener">W&amp;B ↗</a>.</span></div></article>'
+ matrix4('main')
 }
 function fourMetric(i){
  let m=metrics[i],norm=m[0].startsWith('norms/'),skip=m[0]==='train/optimizer_skipped',u=m[3]===100?'%':'';
@@ -390,6 +388,35 @@ function fourMetric(i){
  let x=values[j];return [t,valid(x)?num(x)+u:'—',valid(x)?'<div style="height:10px;background:#e9eff0;min-width:140px;border-radius:5px"><div style="height:100%;background:#5858ab;border-radius:5px;width:'+100*Math.max(x,0)/mx+'%"></div></div>':'Thiếu log',pct(100*r.hit/n),cell(100*(r.hit-lo)/n)]
  }))+read(m[2]+' '+(norm?'Giá trị là trung vị ở bước cuối.':skip?'Đếm cả run.':'Giá trị là trung bình 20 bước cuối.')+' Độ dài thanh chỉ thể hiện độ lớn. Tập dữ liệu, số bước và phần cứng giữa các task có thể khác nhau.')
 }
+function matrix4(mode){
+ const previous=[["ND Raw",0.1,0.01,0,273],["ND Raw",0.1,0.1,0,274],["ND Raw",0.1,0.5,0,277],["ND Raw",0.1,1,0,281],["ND Raw",0.1,2,0,282],["ND Raw",0.1,5,0,279],["ND Raw",0.1,10,0,275],["ND Norm",0.1,0.01,0,271],["ND Norm",0.1,0.1,0,276],["ND Norm",0.1,0.3,0,280],["ND Norm",0.1,0.5,0,277],["ND Norm",0.1,1,0,277],["ND Norm",0.1,2,0,269],["ND Norm",0.1,5,0,260],["LoRA-AR",0,0.01,0,286],["LoRA-AR",0,0.1,0,284],["LoRA-AR",0,1,0,288],["LoRA-AR",0,1.5,0,281],["LoRA-AR",0,2,0,274],["LoRA-AR",0,2.5,0,271],["LoRA-AR",0,3,0,269],["Spectral A",0.01,0,0,275],["Spectral A",0.1,0,0,275],["Spectral A",1,0,0,276],["Spectral B",0.01,0,0,273],["Spectral B",0.1,0,0,275],["Spectral B",1,0,0,252],["Spectral A + drift",1,0,0.01,235],["Spectral A + drift",1,0,0.1,216],["Spectral A + drift",1,0,1,220]],history=[[2,"LoRA","—","—",57.08,83.38],[2,"DoRA","—","—",56.83,83.33],[2,"PoLAR","—","—",56.06,83.84],[2,"Norm Direct","delta-w1","0.01",58.19,83.42],[2,"Norm Direct","delta-w1","0.09",57.94,83.42],[2,"Norm Direct","b-normalized","0.09",57.94,83.42],[5,"LoRA","—","—",57,82.32],[5,"DoRA","—","—",57.08,82.03],[5,"PoLAR","—","—",56.66,82.49],[5,"Norm Direct","delta-w1","0.01",58.11,82.49],[5,"Norm Direct","delta-w1","0.09",58.28,82.53],[5,"Norm Direct","delta-w1","0.12",58.19,null],[5,"Norm Direct","delta-w1","0.18",58.45,null],[5,"Norm Direct","delta-w1","0.25",58.45,null],[5,"Norm Direct","delta-w1","0.30",58.62,82.66],[5,"Norm Direct","delta-w1","0.50",58.45,null],[5,"Norm Direct","delta-w1","0.60",58.53,null],[5,"Norm Direct","b-normalized","0.09",57.94,82.41],[0,"LoRA","","—",null,57],[0,"DoRA","","—",null,58.2],[0,"PoLAR","","—",null,56.4],[0,"Norm Direct (delta-w1)","","0.01",null,55.4],[0,"Norm Direct (delta-w1)","","0.05",null,54.8],[0,"Norm Direct (delta-w1)","","0.09",null,54.8],[0,"Norm Direct (delta-w1)","","0.30",null,54.2]];
+ const items=[],primary=['LoRA','DoRA','PoLAR','Norm-Direct · 0.01','Norm-Direct · 0.1','Norm-Direct · 1','LoRA-AR'];
+ function push(name,ls,la,ld,hits,focus=false){items.push({name,ls,la,ld,hits,focus})}
+ for(let name of primary){
+ let [method,s]=name.split(' · ');push(method,s?+s:0,method==='LoRA-AR'?1:0,0,taskInfo.map(x=>x.refs.find(y=>y[0]===name)?.[1]))
+ }
+ push('Act + drift',0,1,.00002,taskInfo.map(x=>x.r.hit),true);
+ if(mode!=='main'){
+ for(let [name,ls,la,ld,y] of previous)if(name!=='LoRA-AR'||la!==1)push(name,ls,la,ld,[y,null,null,null])
+ for(let run of D.runs.OBQA)if(run.l!==.00002)push('Act + drift',0,1,run.l,taskInfo.map(x=>x.rs.find(z=>z.l===run.l)?.hit));
+ }
+ let tops=tasks4.map((_,i)=>max(items.map(o=>o.hits[i]).filter(valid)));
+ let rows=items.map(o=>{
+ let row=[o.focus?'<b>Act + drift</b>':o.name,...[o.ls,o.la,o.ld].map(v=>v===.00002?'<b>2×10⁻⁵</b>':v===0?'0':label({l:v})),...o.hits.map((hit,i)=>{
+ if(!valid(hit))return '—'
+ let n=taskInfo[i].n,p=pct(100*hit/n);
+ return '<span '+tip(tasks4[i]+' · '+hit+' / '+n)+'>'+(hit===tops[i]?'<b class="pos">★ '+p+'</b>':o.focus?'<b>'+p+'</b>':p)+'</span>'
+ })];row.best=o.focus;return row
+ });
+ if(mode==='old')for(let [ep,name,target,ls,c,e] of history){
+ rows.push(['Cũ · '+(ep||5)+' epoch · '+name+(target&&target!=='—'?' · '+target:''),ls==='—'?0:nf.format(+ls),0,0,...(ep?[null,null,c,e]:[e,null,null,null]).map(x=>valid(x)?pct(x):'—')])
+ }
+ $('matrix4').innerHTML=table(['Phương pháp','λ spec','λ act','λ drift',...tasks4],rows)+
+ read('<b>Hàng xanh</b> là cấu hình chung bạn chọn. ★ chỉ điểm cao nhất từng cột trong các hàng đang hiện thuộc đợt chính. Dấu — là chưa có kết quả. OBQA và hai task ARC dùng test/acc_norm. BoolQ dùng validation/acc. Di chuột lên điểm để xem số câu đúng khi có dữ liệu.')+
+ '<div class="call"><b>So với LoRA</b> &nbsp; OBQA +0,80 · BoolQ −1,71 · ARC-C −1,02 · ARC-E +1,18 điểm phần trăm.<br><b>So với LoRA-AR</b> &nbsp; OBQA thêm 6 câu đúng, BoolQ giảm 1 câu. Hai task ARC chưa có mốc chỉ phạt activation. Mỗi cấu hình chính có một seed.</div>'+
+ '<p class="sub mt">Mốc chính từ results/r32, log Kaggle và W&amp;B. Điểm LoRA-AR BoolQ do bạn cung cấp. '+(mode==='main'?'Chọn “Tất cả λ đã thử” để xem thêm ND Raw, ND Norm, LoRA-AR, Spectral A/B và các mức drift.':'Các lần chạy OBQA trước lấy từ results/lora_obqa_winogrande/data/all_runs.csv và log Kaggle. ND là Norm-Direct.')+(mode==='old'?' Các hàng “Cũ” từ results/README.md thuộc các đợt riêng, có thể trùng mốc hoặc khác thiết lập. Không dùng các hàng này để xếp hạng hay tính chênh lệch.':'')+'</p>'
+}
+
 function arcMetric(r,m){
  let [key,name,desc,scale]=m,norm=key.startsWith('norms/'),v=vals(r,m),unit=scale===100?'%':'',skip=key==='train/optimizer_skipped'
  if(!v.some(valid))return ''
