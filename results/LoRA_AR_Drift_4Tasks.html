@@ -55,8 +55,8 @@ mark{background:#fef0b7;color:#51390d;padding:0 3px;border-radius:3px}footer{pad
 #arcsteps{max-height:420px}#arcsteps thead{position:sticky;z-index:5;top:0}
 #train details .tablebox{max-height:460px}.note4{display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin-top:13px}
 @media(max-width:1040px){html{scroll-padding-top:130px}nav .links{gap:14px}#overview .card{padding:15px}}
-@media(max-width:700px){#tasks{width:100%;flex-wrap:nowrap}#tasks button{flex:1;padding:7px 1px;font-size:12px;white-space:nowrap}#tasks em{margin-left:1px;font-size:10px}.arc .statline{grid-template-columns:repeat(2,minmax(0,1fr))}.arc .statline b{font-size:19px}#overview h2{font-size:20px}}#overview details{border-top:1px solid var(--line);padding:10px 0 0;margin-top:12px}#overview summary{font-weight:650;color:#174c54}#overview summary:hover{color:var(--t)}#overview details[open] summary{margin-bottom:12px}#matrix4 th:nth-last-child(2),#matrix4 td:nth-last-child(2){background-color:#0085770c;border-left:1px solid #d5e6e3}
-#matrix4 tr.best td:nth-last-child(2){background:#ccece3;color:#075848}
+@media(max-width:700px){#tasks{width:100%;flex-wrap:nowrap}#tasks button{flex:1;padding:7px 1px;font-size:12px;white-space:nowrap}#tasks em{margin-left:1px;font-size:10px}.arc .statline{grid-template-columns:repeat(2,minmax(0,1fr))}.arc .statline b{font-size:19px}#overview h2{font-size:20px}}#overview details{border-top:1px solid var(--line);padding:10px 0 0;margin-top:12px}#overview summary{font-weight:650;color:#174c54}#overview summary:hover{color:var(--t)}#overview details[open] summary{margin-bottom:12px}#matrix4 th:last-child,#matrix4 td:last-child{background-color:#0085770c;border-left:1px solid #d5e6e3}
+#matrix4 tr.best td:last-child{background:#ccece3;color:#075848}
 #matrix4 th,#matrix4 td{padding-inline:10px}
 </style>
 <body><header id="top"><div class="wrap">
@@ -407,23 +407,23 @@ function matrix4(mode){
  for(const o of items){
   o.avg=o.hits.length===4 && o.hits.every(valid)?mean(o.hits.map((hit,i)=>100*hit/taskInfo[i].n)):null
  }
- const ranked=items.filter(o=>valid(o.avg)).sort((a,b)=>b.avg-a.avg);
+ const complete=items.filter(o=>valid(o.avg)).sort((a,b)=>b.avg-a.avg);
  const ours=items.find(o=>o.focus),loScore=items.find(o=>o.name==='LoRA').avg;
- const rankOf=o=>1+ranked.filter(x=>x.avg>o.avg).length;
- let rows=[...ranked,...items.filter(o=>!valid(o.avg))].map(o=>{
+
+ let rows=[...complete,...items.filter(o=>!valid(o.avg))].map(o=>{
  let row=[o.focus?'<b>Act + drift</b>':o.name,...[o.ls,o.la,o.ld].map(v=>v===.00002?'<b>2×10⁻⁵</b>':v===0?'0':label({l:v})),...o.hits.map((hit,i)=>{
  if(!valid(hit))return '—'
  let n=taskInfo[i].n,p=pct(100*hit/n);
  return '<span '+tip(tasks4[i]+' · '+hit+' / '+n)+'>'+(hit===tops[i]?'<b class="pos">★ '+p+'</b>':o.focus?'<b>'+p+'</b>':p)+'</span>'
- }),valid(o.avg)?'<b class="'+(rankOf(o)===1?'pos':'')+'">'+(rankOf(o)===1?'★ ':'')+pct(o.avg)+'</b>':'—',valid(o.avg)?rankOf(o):'—'];row.best=o.focus;return row
+ }),valid(o.avg)?'<b class="'+(o.avg===complete[0].avg?'pos':'')+'">'+(o.avg===complete[0].avg?'★ ':'')+pct(o.avg)+'</b>':'—'];row.best=o.focus;return row
  });
  if(mode==='old')for(let [ep,name,target,ls,c,e] of history){
- rows.push(['Cũ · '+(ep||5)+' epoch · '+name+(target&&target!=='—'?' · '+target:''),ls==='—'?0:nf.format(+ls),0,0,...(ep?[null,null,c,e]:[e,null,null,null]).map(x=>valid(x)?pct(x):'—'),'—','—'])
+ rows.push(['Cũ · '+(ep||5)+' epoch · '+name+(target&&target!=='—'?' · '+target:''),ls==='—'?0:nf.format(+ls),0,0,...(ep?[null,null,c,e]:[e,null,null,null]).map(x=>valid(x)?pct(x):'—'),'—'])
  }
- $('matrix4').innerHTML=table(['Phương pháp','λ spec','λ act','λ drift',...tasks4,'Trung bình','Hạng'],rows)+
- read('<b>Trung bình</b> tính trên điểm chưa làm tròn, mỗi task chiếm 25%. Chỉ xếp hạng cấu hình có đủ 4 điểm. OBQA và hai task ARC dùng test/acc_norm, BoolQ dùng validation/acc. Đây là chỉ số tổng hợp để so sánh. ★ đánh dấu điểm cao nhất của đợt chính, dấu — là thiếu dữ liệu.')+
- '<div class="call"><b>Act + drift đạt '+pct(ours.avg)+', xếp hạng '+rankOf(ours)+'/'+ranked.length+'</b> · Chênh lệch trung bình so với LoRA là '+sig(ours.avg-loScore)+' điểm phần trăm.<br><b>So với LoRA</b> &nbsp; OBQA +0,80 · BoolQ −1,71 · ARC-C −1,02 · ARC-E +1,18 điểm phần trăm.<br><b>So với LoRA-AR</b> &nbsp; OBQA thêm 6 câu đúng, BoolQ giảm 1 câu. Hai task ARC chưa có mốc chỉ phạt activation. Mỗi cấu hình chính có một seed.</div>'+
- '<p class="sub mt">Mốc chính từ results/r32, log Kaggle và W&amp;B. Điểm LoRA-AR BoolQ do bạn cung cấp. '+(mode==='main'?'Chọn “Tất cả λ đã thử” để xem thêm ND Raw, ND Norm, LoRA-AR, Spectral A/B và các mức drift.':'Các lần chạy OBQA trước lấy từ results/lora_obqa_winogrande/data/all_runs.csv và log Kaggle. ND là Norm-Direct.')+(mode==='old'?' Các hàng “Cũ” từ results/README.md thuộc các đợt riêng, có thể trùng mốc hoặc khác thiết lập. Không dùng các hàng này để xếp hạng hay tính chênh lệch.':'')+'</p>'
+ $('matrix4').innerHTML=table(['Phương pháp','λ spec','λ act','λ drift',...tasks4,'Trung bình'],rows)+
+ read('<b>Trung bình</b> tính trên điểm chưa làm tròn, mỗi task chiếm 25%. Chỉ tính trung bình khi có đủ điểm trên 4 task. OBQA và hai task ARC dùng test/acc_norm, BoolQ dùng validation/acc. Đây là chỉ số tổng hợp để so sánh. ★ đánh dấu điểm cao nhất của đợt chính, dấu — là thiếu dữ liệu.')+
+ '<div class="call"><b>Act + drift đạt '+pct(ours.avg)+'</b> · Chênh lệch trung bình so với LoRA là '+sig(ours.avg-loScore)+' điểm phần trăm.<br><b>So với LoRA</b> &nbsp; OBQA +0,80 · BoolQ −1,71 · ARC-C −1,02 · ARC-E +1,18 điểm phần trăm.<br><b>So với LoRA-AR</b> &nbsp; OBQA thêm 6 câu đúng, BoolQ giảm 1 câu. Hai task ARC chưa có mốc chỉ phạt activation. Mỗi cấu hình chính có một seed.</div>'+
+ '<p class="sub mt">Mốc chính từ results/r32, log Kaggle và W&amp;B. Điểm LoRA-AR BoolQ do bạn cung cấp. '+(mode==='main'?'Chọn “Tất cả λ đã thử” để xem thêm ND Raw, ND Norm, LoRA-AR, Spectral A/B và các mức drift.':'Các lần chạy OBQA trước lấy từ results/lora_obqa_winogrande/data/all_runs.csv và log Kaggle. ND là Norm-Direct.')+(mode==='old'?' Các hàng “Cũ” từ results/README.md thuộc các đợt riêng, có thể trùng mốc hoặc khác thiết lập. Các hàng này không dùng để tính chênh lệch.':'')+'</p>'
 }
 
 function arcMetric(r,m){
